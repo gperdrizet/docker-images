@@ -39,8 +39,6 @@ RUN if [ -f /etc/apt/trusted.gpg ]; then \
         libcusparselt0 \
         libgomp1 && \
     mkdir -p /run/screen && chmod 777 /run/screen && \
-    ln -sf /usr/bin/python3.12 /usr/bin/python && \
-    ln -sf /usr/bin/python3.12 /usr/bin/python3 && \
     (userdel $(getent passwd 1000 | cut -d: -f1) 2>/dev/null || true) && \
     (groupdel $(getent group 1000 | cut -d: -f1) 2>/dev/null || true) && \
     groupadd --gid 1000 vscode && \
@@ -52,6 +50,8 @@ RUN if [ -f /etc/apt/trusted.gpg ]; then \
     echo 'export HF_HOME="/home/vscode/.cache/huggingface"' >> /home/vscode/.bashrc && \
     mkdir -p /workspace && \
     rm -f /usr/lib/python3.12/EXTERNALLY-MANAGED && \
+    ln -s /usr/bin/python3.12 /usr/local/bin/python && \
+    ln -s /usr/bin/python3.12 /usr/local/bin/python3 && \
     apt-get clean && \
     rm -rf /var/lib/apt/lists/*
 
@@ -62,13 +62,17 @@ COPY motd.sh /usr/local/bin/motd.sh
 RUN chmod +x /usr/local/bin/motd.sh && \
     echo 'source /usr/local/bin/motd.sh' >> /etc/bash.bashrc
 
+# Upgrade pip
+# --ignore-installed: base image pip was installed by apt (no RECORD file), skip uninstall
+RUN pip install --no-cache-dir --root-user-action=ignore --upgrade pip --ignore-installed
+
 # Install all dependencies. torch is specified as a direct URL in requirements.txt so pip
 # installs our custom wheel and satisfies the torch dep for all other packages without
 # ever touching PyPI for torch. No nvidia-*-cu12 pip packages are pulled in for torch;
 # the RAPIDS stack (cudf/cuml/cupy) comes from pypi.nvidia.com.
 ARG CACHE_BUST=1
 COPY requirements.txt requirements.txt
-RUN pip install --no-cache-dir --break-system-packages --root-user-action=ignore -r requirements.txt
+RUN pip install --no-cache-dir --root-user-action=ignore -r requirements.txt
 
 # Copy our README to workspace
 COPY README.md README.md

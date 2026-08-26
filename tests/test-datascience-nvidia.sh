@@ -29,6 +29,7 @@ check "seaborn import"       python3 -c "import seaborn"
 check "plotly import"        python3 -c "import plotly"
 check "optuna import"        python3 -c "import optuna"
 check "cupy import"          python3 -c "import cupy"
+check "cupy GPU kernel"      python3 -c "import cupy; x = cupy.ones((32, 32)); assert int((x @ x).sum()) == 32768"
 
 echo ""
 if [ "$FAILS" -eq 0 ]; then

@@ -14,6 +14,7 @@ RUN chmod 1777 /tmp && \
         screen \
         sudo \
         htop \
+        procps \
         curl \
         git \
         build-essential \
@@ -43,11 +44,12 @@ RUN chmod 1777 /tmp && \
 WORKDIR /workspace
 
 # Install Ollama server binary directly from latest release
-RUN curl -fsSL https://github.com/ollama/ollama/releases/latest/download/ollama-linux-amd64.tar.zst \
+ARG OLLAMA_VERSION=v0.32.15
+RUN curl -fsSL https://github.com/ollama/ollama/releases/download/${OLLAMA_VERSION}/ollama-linux-amd64.tar.zst \
         | tar -x --zstd -C /usr/local
 
 # Upgrade pip
-RUN pip install --no-cache-dir --upgrade pip setuptools wheel
+RUN pip install --no-cache-dir --upgrade pip
 
 # Copy and configure startup script and custom bash.bashrc
 COPY motd.sh /usr/local/bin/motd.sh

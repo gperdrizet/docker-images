@@ -16,7 +16,7 @@ check() {
 
 echo "==> Testing $IMAGE"
 
-check "Python 3.12"          python3 -c "import sys; assert sys.version_info[:2] == (3, 12), sys.version"
+check "Python 3.10"          python3 -c "import sys; assert sys.version_info[:2] == (3, 10), sys.version"
 check "torch import"         python3 -c "import torch"
 check "torch CPU only"       python3 -c "import torch; assert not torch.cuda.is_available(), 'CUDA unexpectedly available'"
 check "tensorflow import"    python3 -c "import tensorflow"

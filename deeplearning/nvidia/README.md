@@ -1,41 +1,39 @@
 # Deep learning GPU development environment
 
-A ready-to-use deep learning environment with NVIDIA GPU support for VS Code. Includes both **PyTorch** and **TensorFlow** frameworks. Designed for cross-platform support and wide GPU compatibility.
+A ready-to-use deep learning environment with NVIDIA GPU support for VS Code. Includes both **PyTorch** and **TensorFlow** frameworks with **Pascal-through-Hopper GPU support** (GTX 10xx through RTX 30xx).
 
-**Base image**: [NVIDIA TensorFlow 25.02](https://catalog.ngc.nvidia.com/orgs/nvidia/containers/tensorflow)
+**Base image**: `nvcr.io/nvidia/tensorflow:24.08-tf2-py3`
 
 > **Note:** This container is designed to be used as part of a VS Code Dev Container environment, not run directly. See the [full environment setup on GitHub](https://github.com/gperdrizet/deeplearning-devcontainer) for devcontainer configuration and usage instructions.
 
-> **CUDA version note:** This image uses CUDA 12.8, which supports GPU architectures from Pascal (GTX 10xx) through Blackwell (RTX 50xx/B100/B200). CUDA 12.x is the last series to support Pascal; [CUDA 13.0 removed Pascal, Maxwell, and Volta support entirely](https://docs.nvidia.com/cuda/cuda-toolkit-release-notes/index.html). CUDA 12.8 requires host driver ≥ 570.x on Linux. Note: 25.02 is the final NVIDIA TensorFlow NGC container release.
+> **GPU compatibility note:** This image is based on NVIDIA's TensorFlow NGC 24.08 container which includes pre-compiled TF kernels for Pascal (CC 6.x) through Hopper (CC 9.x) GPUs. Pascal GPUs (GTX 10xx, P100) will JIT-compile missing kernels from PTX on first use after a container rebuild — this is one-time and takes 1–5 minutes. CUDA 12.5 requires host driver ≥ 555.x on Linux.
 
 ## 1. Features
 
-- **Dual framework support:** Both TensorFlow 2.17 and PyTorch 2.11.0 pre-installed and GPU-ready
-- **GPU-accelerated arrays:** CuPy 13.6.0 (custom wheel, sm_60-sm_100) for GPU NumPy-compatible computation
-- **NVIDIA GPU acceleration:** Built on NVIDIA's official TensorFlow container with CUDA 12.8 and Blackwell support
+- **Dual framework support:** Both TensorFlow 2.17 and PyTorch 2.5.1 pre-installed and GPU-ready
+- **Wide Pascal GPU support:** Pre-compiled TF kernels for CC 6.0+ via NVIDIA NGC; PyTorch via custom wheel (sm_60-sm_90)
 - **VS Code Dev Container ready:** Pre-configured `vscode` user for seamless devcontainer integration
 
 ## 2. Included software
 
 | Component | Version |
-|-----------|---------|
-| Base Image | `nvcr.io/nvidia/tensorflow:25.02-tf2-py3` |
-| TensorFlow | 2.17 |
+|-----------|----------|
+| Base Image | `nvcr.io/nvidia/tensorflow:24.08-tf2-py3` |
+| TensorFlow | 2.17.x (NGC pre-installed) |
 | Keras | 3.x |
-| PyTorch | 2.11.0 (custom build, CUDA 12.8) |
-| CuPy | 13.6.0 (custom build, sm_60-sm_100) |
-| Python | 3.12 |
-| CUDA | 12.8 |
-| GPU Support | Pascal through Blackwell (sm_60 - sm_100) |
+| PyTorch | 2.5.1 (custom wheel, CUDA 12.4+, sm_60-sm_90) |
+| Python | 3.10 |
+| CUDA | 12.5 |
+| GPU Support | Pascal through Hopper (sm_60 - sm_90) |
 
 ### 2.1. Additional Python packages
 - `jupyterlab` - Notebook interface
-- `pandas` - Data manipulation
-- `scikit-learn` - Machine learning utilities
-- `scipy` - Scientific computing
+- `pandas` 2.2.3 - Data manipulation
+- `scikit-learn` 1.5.2 - Machine learning utilities
+- `scipy` 1.13.1 - Scientific computing
+- `numpy` 1.26.4 - Numerical computation
 - `matplotlib` - Data visualization
 - `seaborn` - Statistical data visualization
-- `tensorboard` - Training visualization
 - `keras_tuner` - Hyperparameter tuning for Keras
 - `optuna` - Hyperparameter optimization framework
 - `ipywidgets` - Interactive widgets for Jupyter

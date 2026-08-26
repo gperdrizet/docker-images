@@ -1,8 +1,8 @@
 # Deep Learning Mac (ARM64) Development Container
 # Identical to deeplearning-cpu but built for linux/arm64 (Apple Silicon).
-# Runs natively on M1/M2/M3 Macs via Docker Desktop — no Rosetta emulation.
+# Based on python:3.10-slim — aligned with deeplearning-nvidia (NGC 24.08, Python 3.10).
 # Note: No GPU acceleration — Metal/MPS is not accessible inside Docker containers.
-FROM python:3.12-slim@sha256:423ed6ab25b1921a477529254bfeeabf5855151dc2c3141699a1bfc852199fbf
+FROM python:3.10-slim@sha256:bb5bd66c26727f4f5b5557f24fb6024d57e44c22e6c81bcec522777bad8ac586
 
 LABEL org.opencontainers.image.source="https://github.com/gperdrizet/docker-images" \
       org.opencontainers.image.licenses="MIT" \
@@ -17,6 +17,7 @@ RUN chmod 1777 /tmp && \
         screen \
         sudo \
         htop \
+        procps \
         bmon \
         curl \
         openssh-client \
@@ -45,8 +46,8 @@ COPY requirements.txt requirements.txt
 RUN pip install --no-cache-dir --root-user-action=ignore --upgrade pip && \
     pip install --no-cache-dir --root-user-action=ignore -r requirements.txt
 
-# Install PyTorch for ARM64 — pytorch.org/whl/cpu only has x86 wheels; PyPI has aarch64
-RUN pip install --no-cache-dir --root-user-action=ignore torch torchvision
+# Install PyTorch for ARM64 pinned to match deeplearning-nvidia (PyTorch 2.5.1)
+RUN pip install --no-cache-dir --root-user-action=ignore torch==2.5.1 torchvision
 
 COPY README.md README.md
 RUN echo "${IMAGE_VERSION}" > /etc/image-version

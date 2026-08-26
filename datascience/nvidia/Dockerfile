@@ -1,10 +1,10 @@
 # Data Science NVIDIA GPU Development Container
-# Based on nvidia/cuda:12.8.1-runtime-ubuntu24.04.
+# Based on the shared CUDA 12.8 cuDNN runtime used by every NVIDIA image.
 # Adds GPU-accelerated XGBoost and CuPy on top of the standard data science stack.
 # Supports Pascal (GTX 10xx) through Blackwell (RTX 50xx/B100/B200), sm_60-sm_100.
 # Pre-built CuPy wheel with wide GPU support
 # Requires host driver >= 570.x on Linux.
-FROM nvidia/cuda:12.8.1-runtime-ubuntu24.04@sha256:ebef3c171eeef0298e4eb2e4be843105edf3b8b0ac45e0b43acee358e8046867
+FROM nvidia/cuda:12.8.1-cudnn-runtime-ubuntu24.04@sha256:ac55d124da4882b497f732d8dfd9a702d5447a5f29d08d56da6f64f0a1eb34bc
 
 LABEL org.opencontainers.image.source="https://github.com/gperdrizet/docker-images" \
       org.opencontainers.image.licenses="MIT" \
@@ -12,6 +12,7 @@ LABEL org.opencontainers.image.source="https://github.com/gperdrizet/docker-imag
 
 ARG IMAGE_VERSION=dev
 ENV DEBIAN_FRONTEND=noninteractive
+ENV LD_LIBRARY_PATH=/usr/local/cuda/lib64:/usr/lib/x86_64-linux-gnu${LD_LIBRARY_PATH:+:${LD_LIBRARY_PATH}}
 
 # Update and install common utilities, create vscode user, and clean up apt caches
 # Migrate CUDA APT signing key from legacy keyring to modern per-repo location
@@ -36,8 +37,6 @@ RUN if [ -f /etc/apt/trusted.gpg ]; then \
         openssh-client \
         cuda-nvcc-12-8 && \
     mkdir -p /run/screen && chmod 777 /run/screen && \
-    ln -sf /usr/bin/python3.12 /usr/bin/python && \
-    ln -sf /usr/bin/python3.12 /usr/bin/python3 && \
     (userdel $(getent passwd 1000 | cut -d: -f1) 2>/dev/null || true) && \
     (groupdel $(getent group 1000 | cut -d: -f1) 2>/dev/null || true) && \
     groupadd --gid 1000 vscode && \
@@ -46,8 +45,11 @@ RUN if [ -f /etc/apt/trusted.gpg ]; then \
     chmod 0440 /etc/sudoers.d/vscode && \
     mkdir -p /home/vscode && chown -R vscode:vscode /home/vscode && \
     echo 'export PATH="/home/vscode/.local/bin:$PATH"' >> /home/vscode/.bashrc && \
+    echo 'export HF_HOME="/home/vscode/.cache/huggingface"' >> /home/vscode/.bashrc && \
     mkdir -p /workspace && \
     rm -f /usr/lib/python3.12/EXTERNALLY-MANAGED && \
+    ln -s /usr/bin/python3.12 /usr/local/bin/python && \
+    ln -s /usr/bin/python3.12 /usr/local/bin/python3 && \
     apt-get clean && \
     rm -rf /var/lib/apt/lists/*
 

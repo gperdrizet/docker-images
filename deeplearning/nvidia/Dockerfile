@@ -1,10 +1,8 @@
 # Deep Learning GPU Development Container
-# Pre-built PyTorch wheel with wide GPU support (Pascal through Blackwell, sm_60-sm_100)
-# =============================================================================
-# Use NVIDIA's official TensorFlow 25.02 image with GPU support
-# Note: 25.02 is the final NVIDIA TF NGC container release.
-# See here: https://docs.nvidia.com/deeplearning/frameworks/tensorflow-release-notes/rel-25-02.html
-FROM nvcr.io/nvidia/tensorflow:25.02-tf2-py3@sha256:c83b37d26f19ab00d8a13cf974edd079c3d099918ec3110c304a989d6e2f75d5
+# NVIDIA TensorFlow 24.08 NGC image — TF with pre-compiled Pascal kernels, Python 3.10.
+# PyTorch 2.5.1 custom wheel (Pascal through Hopper, sm_60-sm_90, cp310, CUDA 12.4).
+# Note: no CuPy (cp310 wheel not available). Upgrade to cp312 stack when stable TF is ready.
+FROM nvcr.io/nvidia/tensorflow:24.08-tf2-py3@sha256:f17bc8e4a88f59657dd44b8787dfeef2091ca2135db4c921e453752e948ca94f
 
 LABEL org.opencontainers.image.source="https://github.com/gperdrizet/docker-images" \
       org.opencontainers.image.licenses="MIT" \
@@ -21,7 +19,7 @@ RUN if [ -f /etc/apt/trusted.gpg ]; then \
     chmod 1777 /tmp && \
     apt-get update && \
     apt-get install -y --no-install-recommends \
-        python3.12-venv \
+        procps \
         screen \
         sudo \
         htop \
@@ -56,20 +54,11 @@ RUN chmod +x /usr/local/bin/motd.sh && \
 RUN pip install --no-cache-dir --root-user-action=ignore --upgrade pip --ignore-installed
 
 # Install custom PyTorch wheel with Pascal+ support from GitHub release
-# Note: Python 3.12 (TensorFlow 25.02 base) — wheel must be cp312
+# Note: 24.08 base uses Python 3.10 — wheel must be cp310
 # --force-reinstall: overwrite any torch pulled in by requirements dependencies
-# --no-deps: preserve existing nvidia-*-cu12 CUDA packages from the base image
-ARG PYTORCH_WHEEL_URL=https://github.com/gperdrizet/docker-images/releases/download/pytorch-2.11.0-cu128-cp312/torch-2.11.0-cp312-cp312-linux_x86_64.whl
+# --no-deps: preserve existing CUDA packages from the base image
+ARG PYTORCH_WHEEL_URL=https://github.com/gperdrizet/docker-images/releases/download/pytorch-2.5.1-cu124-cp310/torch-2.5.1-cp310-cp310-linux_x86_64.whl
 RUN pip install --no-cache-dir --root-user-action=ignore --force-reinstall --no-deps ${PYTORCH_WHEEL_URL}
-
-# Install custom CuPy wheel with Pascal+ support from GitHub release
-# Note: Python 3.12 (TensorFlow 25.02 base) — wheel must be cp312
-# --force-reinstall: ensure our wheel takes precedence over any PyPI cupy
-# --no-deps: preserve existing nvidia-*-cu12 CUDA packages from the base image
-# fastrlock: CuPy dependency not installed by --no-deps, safe to pull from PyPI
-ARG CUPY_WHEEL_URL=https://github.com/gperdrizet/docker-images/releases/download/cupy-13.6.0-cu128-cp312/cupy-13.6.0-cp312-cp312-linux_x86_64.whl
-RUN pip install --no-cache-dir --root-user-action=ignore fastrlock && \
-    pip install --no-cache-dir --root-user-action=ignore --force-reinstall --no-deps ${CUPY_WHEEL_URL}
 
 # Install remaining Python dependencies
 COPY requirements.txt requirements.txt
@@ -78,9 +67,9 @@ RUN pip install --no-cache-dir --root-user-action=ignore -r requirements.txt
 COPY README.md README.md
 RUN echo "${IMAGE_VERSION}" > /etc/image-version
 
-# Validate GPU imports at build time
+# Validate imports at build time
 RUN python3 -c "import torch; print('torch', torch.__version__, 'OK')"
-RUN python3 -c "import cupy; print('cupy', cupy.__version__, 'OK')"
+RUN python3 -c "import tensorflow as tf; print('tensorflow', tf.__version__, 'OK')"
 
 EXPOSE 8888 6006
 

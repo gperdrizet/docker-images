@@ -16,6 +16,7 @@ RUN chmod 1777 /tmp && \
         screen \
         sudo \
         htop \
+        procps \
         curl \
         git \
         build-essential \

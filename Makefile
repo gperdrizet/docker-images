@@ -21,8 +21,13 @@
         update-readme-all \
 		build-pytorch-wheel \
 		extract-pytorch-wheel \
+		release-pytorch-wheel \
+		build-tensorflow-wheel \
+		extract-tensorflow-wheel \
+		release-tensorflow-wheel \
 		wheel-datascience-nvidia \
 		extract-wheel-datascience-nvidia \
+		release-cupy-wheel \
 		buildx-builder base-digests
 
 # Version - for local builds, defaults to the most recent git tag (e.g. v4.1.0 -> 4.1.0).
@@ -70,7 +75,7 @@ base-digests:
 	@for ref in python:3.12-slim \
 	            nvidia/cuda:12.8.1-runtime-ubuntu24.04 \
 	            nvidia/cuda:12.8.1-cudnn-runtime-ubuntu24.04 \
-	            nvcr.io/nvidia/tensorflow:25.02-tf2-py3; do \
+	            nvidia/cuda:12.8.1-cudnn-devel-ubuntu24.04; do \
 		printf '%s => ' "$$ref"; \
 		docker buildx imagetools inspect "$$ref" 2>/dev/null | grep -m1 Digest | awk '{print $$2}'; \
 	done
@@ -313,16 +318,19 @@ update-readme-all: \
 	update-readme-datascience-nvidia update-readme-datascience-cpu update-readme-datascience-mac \
 	update-readme-kaggle-nvidia update-readme-kaggle-cpu update-readme-kaggle-mac
 
-# ─── PyTorch wheel build ───────────────────────────────────────────────────────
+# ─── Wheel builds ───────────────────────────────────────────────────────
 
 PYTORCH_VERSION ?= 2.11.0
 CUDA_ARCH_LIST  ?= 6.0;6.1;7.0;7.5;8.0;8.6;8.9;9.0;10.0
 MAX_JOBS        ?= 16
 WHEEL_CACHE_BUST ?= $(shell date +%s)
+TENSORFLOW_VERSION ?= 2.20.0
+CUPY_VERSION ?= 13.6.0
 
 # Shared PyTorch wheel builder used by deeplearning-nvidia, llms-nvidia, and
 # kaggle-nvidia. Build takes 3-4 hours. Upload resulting wheel to GitHub
 # Releases after building.
+
 build-pytorch-wheel:
 	@echo "Building shared PyTorch wheel (Python 3.12, CUDA 12.8)..."
 	@echo "This will take 3-4 hours. Grab some coffee."
@@ -348,12 +356,34 @@ extract-pytorch-wheel:
 	docker rm wheel-extract-dl
 	@echo "Wheel saved to ./wheels/"
 
-# ─── CuPy wheel build ───────────────────────────────────────────────────────
+# TensorFlow is built from source so its CUDA kernels include the complete
+# Pascal-through-Blackwell target list, rather than inheriting an NGC allowlist.
+
+build-tensorflow-wheel:
+	@echo "Building TensorFlow wheel (Python 3.12, CUDA 12.8)..."
+	@echo "The source layer is cache-busted; the compiler toolchain layer is reused."
+	DOCKER_BUILDKIT=1 docker build \
+		--pull \
+		--network=host \
+		--build-arg TENSORFLOW_VERSION=$(TENSORFLOW_VERSION) \
+		--build-arg CUDA_ARCH_LIST="$(CUDA_ARCH_LIST)" \
+		--build-arg CACHE_BUST=$(WHEEL_CACHE_BUST) \
+		--build-arg MAX_JOBS=$(MAX_JOBS) \
+		--shm-size=16g \
+		-t tensorflow-builder-deeplearning-nvidia:$(TENSORFLOW_VERSION) \
+		-f ./deeplearning/nvidia/Dockerfile.build-tensorflow \
+		./deeplearning/nvidia
+
+extract-tensorflow-wheel:
+	@echo "Extracting wheel from tensorflow-builder-deeplearning-nvidia..."
+	@mkdir -p ./wheels
+	@docker create --name extract-tensorflow-wheel tensorflow-builder-deeplearning-nvidia:$(TENSORFLOW_VERSION) > /dev/null
+	@docker cp extract-tensorflow-wheel:/wheels/. ./wheels/
+	@docker rm extract-tensorflow-wheel > /dev/null
+	@echo "Wheel saved to ./wheels/"
 
 # datascience-nvidia only — llms-nvidia uses the same wheel.
 # Build takes about an hour. Upload resulting wheel to GitHub Releases after building.
-
-CUPY_VERSION ?= 13.6.0
 
 wheel-datascience-nvidia:
 	@echo "Building CuPy wheel for datascience-nvidia (Python 3.12, CUDA 12.8)..."
@@ -373,3 +403,25 @@ extract-wheel-datascience-nvidia:
 	docker cp wheel-extract-ds:/wheels/. ./wheels/
 	docker rm wheel-extract-ds
 	@echo "Wheel saved to ./wheels/"
+# ─── GitHub Release upload targets ───────────────────────────────────────────
+
+release-pytorch-wheel:
+	gh release create pytorch-$(PYTORCH_VERSION)-cu128-cp312 \
+		--repo gperdrizet/docker-images \
+		--title "PyTorch $(PYTORCH_VERSION) CUDA 12.8 Python 3.12" \
+		--notes "Custom build with sm_60-sm_100 support (Pascal through Blackwell)" \
+		./wheels/torch-$(PYTORCH_VERSION)-cp312-cp312-linux_x86_64.whl
+
+release-tensorflow-wheel:
+	gh release create tensorflow-$(TENSORFLOW_VERSION)-cu128-cp312 \
+		--repo gperdrizet/docker-images \
+		--title "TensorFlow $(TENSORFLOW_VERSION) CUDA 12.8 Python 3.12" \
+		--notes "Custom build with sm_60-sm_100 support (Pascal through Blackwell)" \
+		./wheels/tensorflow-$(TENSORFLOW_VERSION).dev0+selfbuilt-cp312-cp312-linux_x86_64.whl
+
+release-cupy-wheel:
+	gh release create cupy-$(CUPY_VERSION)-cu128-cp312 \
+		--repo gperdrizet/docker-images \
+		--title "CuPy $(CUPY_VERSION) CUDA 12.8 Python 3.12" \
+		--notes "Custom build with sm_60-sm_100 support (Pascal through Blackwell)" \
+		./wheels/cupy-$(CUPY_VERSION)-cp312-cp312-linux_x86_64.whl

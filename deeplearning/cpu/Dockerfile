@@ -1,7 +1,7 @@
 # Deep Learning CPU Development Container
-# Based on python:3.12-slim — TensorFlow and PyTorch installed via pip.
-# Python 3.12, CPU only, compatible with any machine.
-FROM python:3.12-slim@sha256:423ed6ab25b1921a477529254bfeeabf5855151dc2c3141699a1bfc852199fbf
+# Based on python:3.10-slim — aligned with deeplearning-nvidia (NGC 24.08, Python 3.10).
+# Python 3.10, CPU only, compatible with any machine.
+FROM python:3.10-slim@sha256:bb5bd66c26727f4f5b5557f24fb6024d57e44c22e6c81bcec522777bad8ac586
 
 LABEL org.opencontainers.image.source="https://github.com/gperdrizet/docker-images" \
       org.opencontainers.image.licenses="MIT" \
@@ -16,6 +16,7 @@ RUN chmod 1777 /tmp && \
         screen \
         sudo \
         htop \
+        procps \
         bmon \
         curl \
         openssh-client \
@@ -46,8 +47,8 @@ COPY requirements.txt requirements.txt
 RUN pip install --no-cache-dir --root-user-action=ignore --upgrade pip && \
     pip install --no-cache-dir --root-user-action=ignore -r requirements.txt
 
-# Install PyTorch CPU version
-RUN pip install --no-cache-dir --root-user-action=ignore torch torchvision --index-url https://download.pytorch.org/whl/cpu
+# Install PyTorch CPU version pinned to match deeplearning-nvidia (PyTorch 2.5.1)
+RUN pip install --no-cache-dir --root-user-action=ignore torch==2.5.1 torchvision --index-url https://download.pytorch.org/whl/cpu
 
 COPY README.md README.md
 RUN echo "${IMAGE_VERSION}" > /etc/image-version

@@ -16,10 +16,11 @@ check() {
 
 echo "==> Testing $IMAGE"
 
-check "Python 3.12"          python3 -c "import sys; assert sys.version_info[:2] == (3, 12), sys.version"
+check "Python 3.10"          python3 -c "import sys; assert sys.version_info[:2] == (3, 10), sys.version"
 check "torch import"         python3 -c "import torch"
 check "torch CUDA available" python3 -c "import torch; assert torch.cuda.is_available(), 'CUDA not available'"
 check "tensorflow import"    python3 -c "import tensorflow"
+check "tensorflow GPU kernel" python3 -c "import tensorflow as tf; assert tf.config.list_physical_devices('GPU'), 'GPU not available'; x = tf.random.normal((32, 32)); assert bool(tf.reduce_all(tf.math.is_finite(tf.matmul(x, x))).numpy())"
 check "jupyterlab import"    python3 -c "import jupyterlab"
 check "ipykernel import"     python3 -c "import ipykernel"
 check "keras_tuner import"   python3 -c "import keras_tuner"

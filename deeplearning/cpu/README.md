@@ -13,21 +13,21 @@ A ready-to-use deep learning environment for VS Code. Includes both **PyTorch** 
 ## 2. Included software
 
 | Component | Version |
-|-----------|---------|
-| Base Image | `python:3.12-slim` |
-| TensorFlow | 2.17 |
+|-----------|----------|
+| Base Image | `python:3.10-slim` |
+| TensorFlow | 2.17.0 |
 | Keras | 3.x |
-| PyTorch | Latest (CPU) |
-| Python | 3.12 |
+| PyTorch | 2.5.1 (CPU) |
+| Python | 3.10 |
 
 ### 2.1. Additional Python packages
 - `jupyterlab` - Notebook interface
-- `pandas` - Data manipulation
-- `scikit-learn` - Machine learning utilities
-- `scipy` - Scientific computing
+- `pandas` 2.2.3 - Data manipulation
+- `scikit-learn` 1.5.2 - Machine learning utilities
+- `scipy` 1.13.1 - Scientific computing
+- `numpy` 1.26.4 - Numerical computation
 - `matplotlib` - Data visualization
 - `seaborn` - Statistical data visualization
-- `tensorboard` - Training visualization
 - `keras_tuner` - Hyperparameter tuning for Keras
 - `optuna` - Hyperparameter optimization framework
 - `ipywidgets` - Interactive widgets for Jupyter

@@ -10,15 +10,33 @@ The NVIDIA images use custom-built wheels for wide GPU architecture support (Pas
 
 ---
 
+## TensorFlow wheel (PARKED — not currently used)
+
+**Status**: The custom TF wheel approach is blocked by a TF linker version script issue that hides required LLVM symbols. `deeplearning-nvidia` currently uses the NGC 24.08 base image which provides pre-compiled TF 2.17.x kernels for Pascal. See `docs/development/pascal-blackwell-plan.md` for the full migration plan and blocking issue.
+
+The builder infrastructure remains in place for the eventual fix:
+
+| Image | Python | CUDA | Architectures |
+|-------|--------|------|---------------|
+| deeplearning-nvidia (future) | 3.12 | 12.8 | sm_60 through sm_90, `compute_90` PTX |
+
+```bash
+make build-tensorflow-wheel
+make extract-tensorflow-wheel
+make release-tensorflow-wheel
+```
+
 ## PyTorch wheel
 
-Used by `deeplearning-nvidia`, `llms-nvidia`, and `kaggle-nvidia`.
+There are two PyTorch wheel families — cp310 for deeplearning and cp312 for all other nvidia images:
 
 | Image | Python | CUDA | Wheel |
 |-------|--------|------|-------|
-| deeplearning-nvidia | 3.12 | 12.8 | `torch-X.Y.Z-cp312-cp312-linux_x86_64.whl` |
-| llms-nvidia | 3.12 | 12.8 | same wheel (reused) |
+| deeplearning-nvidia | 3.10 | 12.4 compat | `torch-2.5.1-cp310-cp310-linux_x86_64.whl` (existing release) |
+| llms-nvidia | 3.12 | 12.8 | `torch-2.11.0-cp312-cp312-linux_x86_64.whl` |
 | kaggle-nvidia | 3.12 | 12.8 | `torch-2.10.0-cp312-cp312-linux_x86_64.whl` (pinned to match Kaggle) |
+
+The cp310 wheel for deeplearning is an existing GitHub Release (`pytorch-2.5.1-cu124-cp310`) and does not need rebuilding unless the deeplearning family migrates to Python 3.12.
 
 ### Build commands
 

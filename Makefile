@@ -28,6 +28,9 @@
 		wheel-datascience-nvidia \
 		extract-wheel-datascience-nvidia \
 		release-cupy-wheel \
+		build-torchvision-wheel \
+		extract-torchvision-wheel \
+		release-torchvision-wheel \
 		buildx-builder base-digests
 
 # Version - for local builds, defaults to the most recent git tag (e.g. v4.1.0 -> 4.1.0).
@@ -403,6 +406,39 @@ extract-wheel-datascience-nvidia:
 	docker cp wheel-extract-ds:/wheels/. ./wheels/
 	docker rm wheel-extract-ds
 	@echo "Wheel saved to ./wheels/"
+
+# ─── torchvision wheel build (cp310 for deeplearning-nvidia) ─────────────────
+
+TORCHVISION_VERSION ?= 0.20.1
+
+build-torchvision-wheel:
+	@echo "Building torchvision $(TORCHVISION_VERSION) wheel (Python 3.10, against custom cu124 PyTorch)..."
+	DOCKER_BUILDKIT=1 docker build \
+		--network=host \
+		--build-arg TORCHVISION_VERSION=$(TORCHVISION_VERSION) \
+		--build-arg CUDA_ARCH_LIST="$(CUDA_ARCH_LIST)" \
+		--build-arg CACHE_BUST=$(WHEEL_CACHE_BUST) \
+		--build-arg MAX_JOBS=$(MAX_JOBS) \
+		--shm-size=16g \
+		-t torchvision-builder-deeplearning-nvidia:$(TORCHVISION_VERSION) \
+		-f ./deeplearning/nvidia/Dockerfile.build-torchvision \
+		./deeplearning/nvidia
+
+extract-torchvision-wheel:
+	@echo "Extracting wheel from torchvision-builder-deeplearning-nvidia..."
+	@mkdir -p ./wheels
+	docker create --name extract-torchvision-wheel torchvision-builder-deeplearning-nvidia:$(TORCHVISION_VERSION) > /dev/null
+	docker cp extract-torchvision-wheel:/wheels/. ./wheels/
+	docker rm extract-torchvision-wheel > /dev/null
+	@echo "Wheel saved to ./wheels/"
+
+release-torchvision-wheel:
+	gh release create torchvision-$(TORCHVISION_VERSION)-cu124-cp310 \
+		--repo gperdrizet/docker-images \
+		--title "torchvision $(TORCHVISION_VERSION) CUDA 12.4 Python 3.10 (Pascal-Hopper)" \
+		--notes "Built from source against custom PyTorch 2.5.1 cu124 cp310 wheel" \
+		./wheels/torchvision-$(TORCHVISION_VERSION)*cp310*.whl
+
 # ─── GitHub Release upload targets ───────────────────────────────────────────
 
 release-pytorch-wheel:

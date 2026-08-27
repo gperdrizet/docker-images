@@ -58,9 +58,9 @@ RUN pip install --no-cache-dir --root-user-action=ignore --upgrade pip --ignore-
 # --force-reinstall: overwrite any torch pulled in by requirements dependencies
 # --no-deps: preserve existing CUDA packages from the base image
 ARG PYTORCH_WHEEL_URL=https://github.com/gperdrizet/docker-images/releases/download/pytorch-2.5.1-cu124-cp310/torch-2.5.1-cp310-cp310-linux_x86_64.whl
+ARG TORCHVISION_WHEEL_URL=https://github.com/gperdrizet/docker-images/releases/download/torchvision-0.20.1-cu124-cp310/torchvision-0.20.1a0+3ac97aa-cp310-cp310-linux_x86_64.whl
 RUN pip install --no-cache-dir --root-user-action=ignore --force-reinstall --no-deps ${PYTORCH_WHEEL_URL} && \
-    pip install --no-cache-dir --root-user-action=ignore --no-deps \
-        torchvision==0.20.1+cu124 --extra-index-url https://download.pytorch.org/whl/cu124 && \
+    pip install --no-cache-dir --root-user-action=ignore --no-deps ${TORCHVISION_WHEEL_URL} && \
     pip install --no-cache-dir --root-user-action=ignore pillow
 
 # Install remaining Python dependencies

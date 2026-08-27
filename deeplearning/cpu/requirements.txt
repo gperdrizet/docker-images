@@ -13,4 +13,5 @@ scipy==1.13.1
 seaborn
 plotly
 python-dotenv
+sympy
 tensorflow==2.17.0

@@ -47,7 +47,7 @@ RUN pip install --no-cache-dir --root-user-action=ignore --upgrade pip && \
     pip install --no-cache-dir --root-user-action=ignore -r requirements.txt
 
 # Install PyTorch for ARM64 pinned to match deeplearning-nvidia (PyTorch 2.5.1)
-RUN pip install --no-cache-dir --root-user-action=ignore torch==2.5.1 torchvision
+RUN pip install --no-cache-dir --root-user-action=ignore torch==2.5.1 torchvision==0.20.1
 
 COPY README.md README.md
 RUN echo "${IMAGE_VERSION}" > /etc/image-version

@@ -31,13 +31,14 @@ RUN echo "CACHE_BUST=${CACHE_BUST}" && \
     git clone --depth 1 --branch v${TENSORFLOW_VERSION} https://github.com/tensorflow/tensorflow /opt/tensorflow && \
     cd /opt/tensorflow && \
     bazelisk version && \
+    echo "--- Patching TF linker version script to export CallbackVH symbols ---" && \
+    VSFILE=$(grep -rl "local: \*;" --include="*.lds" . | head -1) && \
+    echo "Found version script: $VSFILE" && \
+    sed -i 's/local: \*;/_ZN4llvm10CallbackVH6anchorEv;\n  _ZTIN4llvm10CallbackVHE;\n  _ZTVN4llvm10CallbackVHE;\n  _ZN4llvm10CallbackVHD0Ev;\n  _ZN4llvm10CallbackVHD1Ev;\n  _ZN4llvm10CallbackVHD2Ev;\n  local: *;/' "$VSFILE" && \
     ./configure && \
-    printf '{ _ZN4llvm10CallbackVH6anchorEv; _ZTIN4llvm10CallbackVHE; _ZTVN4llvm10CallbackVHE; _ZN4llvm10CallbackVHD0Ev; _ZN4llvm10CallbackVHD1Ev; _ZN4llvm10CallbackVHD2Ev; };\n' \
-        > /tmp/llvm_exports.lds && \
     bazelisk build --config=opt --config=monolithic --config=cuda_wheel --jobs=${MAX_JOBS} \
         --repo_env=HERMETIC_CUDA_COMPUTE_CAPABILITIES="${TENSORFLOW_CUDA_COMPUTE_CAPABILITIES}" \
         --copt=-fvisibility=default \
-        --linkopt="-Wl,--dynamic-list=/tmp/llvm_exports.lds" \
         //tensorflow/tools/pip_package:wheel && \
     cp bazel-bin/tensorflow/tools/pip_package/wheel_house/tensorflow-*.whl /wheels/
 

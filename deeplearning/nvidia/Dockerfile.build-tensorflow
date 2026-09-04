@@ -1,44 +1,108 @@
-# TensorFlow wheel builder for the shared NVIDIA image baseline.
-#
-# Uses tensorflow/build (TF's official build container) to avoid system clang
-# contamination that caused hidden LLVM symbol conflicts in previous builds.
 FROM tensorflow/build:latest-python3.12 AS build
 
 ARG TENSORFLOW_VERSION=2.20.0
-ARG CUDA_ARCH_LIST="6.0;6.1;7.0;7.5;8.0;8.6;8.9;9.0"
-ARG TENSORFLOW_CUDA_COMPUTE_CAPABILITIES="sm_60,sm_61,sm_62,sm_70,sm_75,sm_80,sm_86,sm_89,sm_90,compute_90"
+# Native SASS binary targets for Pascal (6.0) through Blackwell (10.0, 12.0)
+ARG CUDA_COMPUTE="6.0,6.1,7.0,7.5,8.0,8.6,8.9,9.0,10.0,12.0"
 ARG MAX_JOBS=16
 ARG CACHE_BUST=1
 
-ENV PYTHON_BIN_PATH=/usr/bin/python3.12 \
-    TF_NEED_CUDA=1 \
-    HERMETIC_CUDA_VERSION=12.5.1 \
-    HERMETIC_CUDNN_VERSION=9.3.0 \
-    HERMETIC_CUDA_COMPUTE_CAPABILITIES="sm_60,sm_61,sm_62,sm_70,sm_75,sm_80,sm_86,sm_89,sm_90,compute_90" \
-    TF_NEED_TENSORRT=0 \
-    TF_SET_ANDROID_WORKSPACE=0 \
-    TF_ENABLE_XLA=0 \
-    USE_DEFAULT_PYTHON_LIB_PATH=1
+# Purge pre-installed CUDA 12.3 from base container to prevent path collisions
+RUN rm -rf /usr/local/cuda*
 
-# tensorflow/build already has Python, Java, Bazel, and clang — only add patchelf
-RUN apt-get update && \
-    apt-get install -y --no-install-recommends patchelf && \
-    apt-get clean && \
-    rm -rf /var/lib/apt/lists/*
+# Inject Ubuntu Toolchain PPA for GCC 13 & install build dependencies
+RUN apt-get update && apt-get install -y --no-install-recommends \
+    gnupg2 \
+    ca-certificates \
+    curl \
+    bison \
+    flex \
+    texinfo \
+    build-essential \
+    && echo "deb http://ppa.launchpadcontent.net/ubuntu-toolchain-r/test/ubuntu jammy main" > /etc/apt/sources.list.d/ubuntu-toolchain-r-test.list \
+    && apt-key adv --keyserver keyserver.ubuntu.com --recv-keys 60C317803A41BA51845E371A1E9377A2BA9EF27F \
+    && apt-get update && apt-get install -y --no-install-recommends \
+    git \
+    gcc-13 \
+    g++-13 \
+    && rm -rf /var/lib/apt/lists/*
+
+# Build and install binutils 2.42 to update 'as' for GCC 13 AVX-VNNI-INT8 instructions
+RUN curl -sSL https://ftp.gnu.org/gnu/binutils/binutils-2.42.tar.gz | tar -xzf - \
+    && cd binutils-2.42 \
+    && ./configure --prefix=/usr --disable-werror \
+    && make -j${MAX_JOBS} \
+    && make install \
+    && cd .. && rm -rf binutils-2.42
+
+# Set environment variables for ./configure and sanitize system CUDA paths
+ENV PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin \
+    LD_LIBRARY_PATH="" \
+    CUDA_PATH="" \
+    CC=/usr/bin/gcc-13 \
+    CXX=/usr/bin/g++-13 \
+    GCC_HOST_COMPILER_PATH=/usr/bin/gcc-13 \
+    BAZEL_COMPILER=gcc \
+    PYTHON_BIN_PATH=/usr/bin/python3.12 \
+    TF_NEED_CUDA=1 \
+    HERMETIC_CUDA_VERSION="12.8.0" \
+    TF_CUDA_VERSION="12.8.0" \
+    TF_CUDA_CLANG=0 \
+    TF_NVCC_CLANG=0 \
+    TF_CUDA_COMPUTE_CAPABILITIES="${CUDA_COMPUTE}" \
+    HERMETIC_CUDA_COMPUTE_CAPABILITIES="${CUDA_COMPUTE}" \
+    TF_NEED_TENSORRT=0 \
+    TF_SET_ANDROID_WORKSPACE=0
 
 RUN echo "CACHE_BUST=${CACHE_BUST}" && \
     mkdir -p /wheels && \
-    git clone --depth 1 --branch v${TENSORFLOW_VERSION} https://github.com/tensorflow/tensorflow /opt/tensorflow && \
-    cd /opt/tensorflow && \
-    bazelisk version && \
-    echo "--- Patching TF linker version script to export CallbackVH symbols ---" && \
-    VSFILE=$(grep -rl "local: \*;" --include="*.lds" . | head -1) && \
-    echo "Found version script: $VSFILE" && \
-    sed -i 's/local: \*;/_ZN4llvm10CallbackVH6anchorEv;\n  _ZTIN4llvm10CallbackVHE;\n  _ZTVN4llvm10CallbackVHE;\n  _ZN4llvm10CallbackVHD0Ev;\n  _ZN4llvm10CallbackVHD1Ev;\n  _ZN4llvm10CallbackVHD2Ev;\n  local: *;/' "$VSFILE" && \
-    ./configure && \
-    bazelisk build --config=opt --config=monolithic --config=cuda_wheel --jobs=${MAX_JOBS} \
-        --repo_env=HERMETIC_CUDA_COMPUTE_CAPABILITIES="${TENSORFLOW_CUDA_COMPUTE_CAPABILITIES}" \
-        --copt=-fvisibility=default \
+    git clone --depth 1 --branch v${TENSORFLOW_VERSION} https://github.com/tensorflow/tensorflow /opt/tensorflow
+
+WORKDIR /opt/tensorflow
+
+# Context-aware patching script: qualifies standalone LLVM casting calls while leaving MLIR member methods untouched
+RUN cat << 'EOF' > patch_llvm.py
+import os
+import re
+
+patterns = ['isa', 'cast', 'dyn_cast', 'cast_or_null', 'dyn_cast_or_null', 'isa_and_nonnull']
+regex = re.compile(r'\b(' + '|'.join(patterns) + r')<')
+
+def patch_file(path):
+    with open(path, 'r', encoding='utf-8', errors='ignore') as fp:
+        content = fp.read()
+
+    def replace_fn(match):
+        start = match.start()
+        prefix = content[:start].rstrip()
+        # Do not prefix if accessed via member operator (.), pointer (->), namespace (::), or template keyword
+        if any(prefix.endswith(tok) for tok in ['.', '->', '::', 'template']):
+            return match.group(0)
+        return 'llvm::' + match.group(0)
+
+    new_content = regex.sub(replace_fn, content)
+    if new_content != content:
+        with open(path, 'w', encoding='utf-8') as fp:
+            fp.write(new_content)
+
+target_dirs = ['tensorflow/dtensor', 'tensorflow/compiler/mlir']
+for target_dir in target_dirs:
+    if os.path.exists(target_dir):
+        for root, _, files in os.walk(target_dir):
+            for f in files:
+                if f.endswith(('.cc', '.h')):
+                    patch_file(os.path.join(root, f))
+EOF
+RUN python3 patch_llvm.py && rm patch_llvm.py
+
+# Configure records GCC 13 and CUDA settings into .tf_configure.bazelrc
+RUN yes "" | ./configure
+
+# Build wheel package using Hermetic CUDA 12.8
+RUN bazel build \
+        --config=cuda \
+        --config=cuda_nvcc \
+        --config=cuda_wheel \
+        --jobs=${MAX_JOBS} \
         //tensorflow/tools/pip_package:wheel && \
     cp bazel-bin/tensorflow/tools/pip_package/wheel_house/tensorflow-*.whl /wheels/
 

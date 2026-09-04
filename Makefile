@@ -320,12 +320,13 @@ update-readme-all: \
 
 # ─── Wheel builds ───────────────────────────────────────────────────────
 
-PYTORCH_VERSION ?= 2.11.0
-CUDA_ARCH_LIST  ?= 6.0;6.1;7.0;7.5;8.0;8.6;8.9;9.0;10.0
-MAX_JOBS        ?= 16
-WHEEL_CACHE_BUST ?= $(shell date +%s)
-TENSORFLOW_VERSION ?= 2.20.0
-CUPY_VERSION ?= 13.6.0
+PYTORCH_VERSION     ?= 2.11.0
+CUDA_ARCH_LIST      ?= 6.0;6.1;7.0;7.5;8.0;8.6;8.9;9.0;10.0;12
+MAX_JOBS            ?= 16
+LOCAL_CPU_RESOURCES ?= $(MAX_JOBS)
+WHEEL_CACHE_BUST    ?= $(shell date +%s)
+TENSORFLOW_VERSION  ?= 2.20.0
+CUPY_VERSION        ?= 13.6.0
 
 # Shared PyTorch wheel builder used by deeplearning-nvidia, llms-nvidia, and
 # kaggle-nvidia. Build takes 3-4 hours. Upload resulting wheel to GitHub
@@ -358,6 +359,16 @@ extract-pytorch-wheel:
 
 # TensorFlow is built from source so its CUDA kernels include the complete
 # Pascal-through-Blackwell target list, rather than inheriting an NGC allowlist.
+# Add '# --build-arg CACHE_BUST=$(WHEEL_CACHE_BUST) \' to the build command
+# if you want to force a fresh rebuild of the TensorFlow source layer.
+#
+# Old argument list for TensorFlow build:
+# 		--build-arg TENSORFLOW_VERSION=$(TENSORFLOW_VERSION) \
+# 		--build-arg CUDA_ARCH_LIST="$(CUDA_ARCH_LIST)" \
+# 		--build-arg MAX_JOBS=$(MAX_JOBS) \
+# 		--build-arg LOCAL_CPU_RESOURCES=$(LOCAL_CPU_RESOURCES) \
+#
+# Temporarily removed for testing/debugging
 
 build-tensorflow-wheel:
 	@echo "Building TensorFlow wheel (Python 3.12, CUDA 12.8)..."
@@ -365,10 +376,6 @@ build-tensorflow-wheel:
 	DOCKER_BUILDKIT=1 docker build \
 		--pull \
 		--network=host \
-		--build-arg TENSORFLOW_VERSION=$(TENSORFLOW_VERSION) \
-		--build-arg CUDA_ARCH_LIST="$(CUDA_ARCH_LIST)" \
-		--build-arg CACHE_BUST=$(WHEEL_CACHE_BUST) \
-		--build-arg MAX_JOBS=$(MAX_JOBS) \
 		--shm-size=16g \
 		-t tensorflow-builder-deeplearning-nvidia:$(TENSORFLOW_VERSION) \
 		-f ./deeplearning/nvidia/Dockerfile.build-tensorflow \
@@ -382,8 +389,8 @@ extract-tensorflow-wheel:
 	@docker rm extract-tensorflow-wheel > /dev/null
 	@echo "Wheel saved to ./wheels/"
 
-# datascience-nvidia only — llms-nvidia uses the same wheel.
-# Build takes about an hour. Upload resulting wheel to GitHub Releases after building.
+# datascience-nvidia, llms-nvidia use the same wheel. Build takes about an hour. 
+# Upload resulting wheel to GitHub Releases after building.
 
 wheel-datascience-nvidia:
 	@echo "Building CuPy wheel for datascience-nvidia (Python 3.12, CUDA 12.8)..."
@@ -403,6 +410,7 @@ extract-wheel-datascience-nvidia:
 	docker cp wheel-extract-ds:/wheels/. ./wheels/
 	docker rm wheel-extract-ds
 	@echo "Wheel saved to ./wheels/"
+
 # ─── GitHub Release upload targets ───────────────────────────────────────────
 
 release-pytorch-wheel:

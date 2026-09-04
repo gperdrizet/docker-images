@@ -159,11 +159,13 @@ Root cause: TF's linker version script (`local: *` default) hides LLVM symbols n
 with local (`t`) visibility. `--dynamic-list`, `--copt=-fvisibility=default`, using the
 `tensorflow/build` Docker container, and runtime stubs were all attempted and failed.
 
-**Definitive fix** (not yet implemented): Modify TF's source-level linker version script to
-explicitly export the CallbackVH symbols, then rebuild the wheel (~6 h). The relevant file is
-somewhere in `tensorflow/core/` BUILD rules. Until then, deeplearning remains on NGC 24.08.
-
-See also: `/memories/repo/tensorflow-llvm-anchor-stub.md`
+**Current approach** (in progress on `dev/tf-custom-wheel` branch): Pass an additional
+`--version-script` that exports all LLVM/MLIR namespace symbols. lld merges version scripts
+and `global: pattern;` overrides `local: *;`. Requires `--undefined-version` for lld.
+Symbol namespaces discovered so far: `_ZN4llvm*`, `_ZTVN4llvm*`, `_ZN4mlir*`, `memref*`,
+`mlir*`, `orc*`, `tfrt*` — more may surface with each import test. Also requires
+`tensorflow/build` as builder base and `--copt=-fvisibility=default`.
+See `/memories/repo/tensorflow-llvm-anchor-stub.md` for full diagnostic history.
 
 **Python 3.10 EOL note**: Python 3.10 reaches EOL October 2026. This migration needs to
 happen before then. The path is: fix the TF wheel build → migrate deeplearning-nvidia to bare
@@ -183,9 +185,30 @@ Hopper), excluding Maxwell (CC 5.0/5.2). Adding Maxwell support requires:
        python3 -c "import tensorflow as tf; print(tf.config.list_physical_devices('GPU'))"
    ```
    If TF sees the GPU and doesn't crash (PTX JIT will cover CC 5.0 if PTX is present), a
-   wheel rebuild is the only change needed. CUDA 12.5 and cuDNN 9 both support CC 5.0.
+   wheel rebuild is the only change needed. CUDA 12.6 and cuDNN 9 both support CC 5.0.
 
 No base image change is required for Maxwell support.
+
+### CUDA version alignment (compile = runtime) + torchvision custom wheel
+
+The deeplearning family currently has a compile/runtime CUDA mismatch:
+
+| Component | Compile CUDA | Runtime CUDA |
+|---|---|---|
+| PyTorch cp310 wheel | 12.4 (`cu124`) | 12.6 (NGC 24.08) |
+| TF custom wheel (planned) | 12.5 hermetic | 12.6 (NGC 24.08) |
+
+**torchvision is not currently included in deeplearning-nvidia.** Pre-built torchvision
+binaries are incompatible with the custom PyTorch ABI. A custom torchvision wheel must
+be built from source against the custom torch wheel (~1 h build).
+
+To align everything and add torchvision:
+1. Rebuild the cp310 PyTorch wheel with `cu126` added to `CUDA_ARCH_LIST`, `HERMETIC_CUDA_VERSION=12.6.x`
+2. Build a cp310 torchvision wheel against the new torch wheel
+3. Update the TF hermetic CUDA to 12.6.x
+4. Update release tags (`cu126`) and Dockerfile `ARG` URLs throughout
+
+Do these together in one session to avoid partial states.
 
 ## Testing
 

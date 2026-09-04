@@ -1,0 +1,32 @@
+# torchvision wheel builder for deeplearning-nvidia.
+# Builds torchvision from source against the custom cp310 PyTorch wheel to ensure ABI compatibility.
+# Pre-built torchvision binaries are incompatible with custom PyTorch builds.
+FROM nvcr.io/nvidia/tensorflow:24.08-tf2-py3@sha256:f17bc8e4a88f59657dd44b8787dfeef2091ca2135db4c921e453752e948ca94f
+
+ARG TORCHVISION_VERSION=0.20.1
+ARG CUDA_ARCH_LIST="6.0;6.1;7.0;7.5;8.0;8.6;8.9;9.0"
+ARG MAX_JOBS=16
+ARG CACHE_BUST=1
+
+ENV DEBIAN_FRONTEND=noninteractive
+
+RUN apt-get update && \
+    apt-get install -y --no-install-recommends ninja-build cmake && \
+    apt-get clean && \
+    rm -rf /var/lib/apt/lists/*
+
+# Install custom PyTorch wheel first — torchvision must be compiled against this exact binary
+ARG PYTORCH_WHEEL_URL=https://github.com/gperdrizet/docker-images/releases/download/pytorch-2.5.1-cu124-cp310/torch-2.5.1-cp310-cp310-linux_x86_64.whl
+RUN pip install --no-cache-dir --root-user-action=ignore --force-reinstall --no-deps ${PYTORCH_WHEEL_URL} && \
+    pip install --no-cache-dir --root-user-action=ignore Pillow
+
+RUN echo "CACHE_BUST=${CACHE_BUST}" && \
+    mkdir -p /wheels && \
+    git clone --depth 1 --branch v${TORCHVISION_VERSION} https://github.com/pytorch/vision /opt/torchvision && \
+    cd /opt/torchvision && \
+    MAX_JOBS=${MAX_JOBS} \
+    TORCH_CUDA_ARCH_LIST="${CUDA_ARCH_LIST}" \
+    python setup.py bdist_wheel -d /wheels
+
+WORKDIR /wheels
+CMD ["ls", "-la"]

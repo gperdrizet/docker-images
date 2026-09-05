@@ -1,39 +1,23 @@
 # =============================================================================
 # PyTorch Build Dockerfile (for *-gpu images)
 # =============================================================================
-# Use this to rebuild the custom PyTorch wheel with wide GPU support.
-# The wheel is then uploaded to GitHub Releases and used by the main Dockerfile.
-#
-# This builder intentionally uses the shared nvidia/cuda runtime instead of the
-# upstream TensorFlow NGC image so the CUDA/Python baseline stays consistent with
-# the rest of the NVIDIA stack and the Pascal-through-Blackwell target list.
-#
-# Build:
-#   docker build -f Dockerfile.build-pytorch -t pytorch-builder-dl .
-#
-# Extract wheel:
-#   mkdir -p wheels
-#   docker create --name extract pytorch-builder-dl
-#   docker cp extract:/wheels/. ./wheels/
-#   docker rm extract
-#
-# Upload to GitHub:
-#   gh release create pytorch-2.11.0-cu128-cp312 ./wheels/*.whl \
-#     --title "PyTorch 2.11.0 CUDA 12.8 Python 3.12 (Pascal-Blackwell)"
-#
-# =============================================================================
 FROM nvidia/cuda:12.8.1-cudnn-devel-ubuntu24.04@sha256:24c8e3581ea6330038b0d374920721983312627f8adbfcf390bdb4b399d280ed
 
-# Build configuration
-ARG PYTORCH_VERSION=2.11.0
-ARG CUDA_ARCH_LIST="6.0;6.1;7.0;7.5;8.0;8.6;8.9;9.0;10.0"
-ARG MAX_JOBS=16
+# Build configuration (passed from Makefile or build arguments)
+ARG PYTORCH_VERSION
+ARG CUDA_ARCH_LIST
+ARG MAX_JOBS
 ARG CACHE_BUST=1
 
 ENV DEBIAN_FRONTEND=noninteractive
 
-# Install build dependencies and Python 3.12 toolchain.
-RUN apt-get update && \
+# Fix /tmp permissions, migrate GPG keyring, install build dependencies
+RUN if [ -f /etc/apt/trusted.gpg ]; then \
+        cp /etc/apt/trusted.gpg /etc/apt/trusted.gpg.d/cuda-keyring.gpg && \
+        rm -f /etc/apt/trusted.gpg; \
+    fi && \
+    chmod 1777 /tmp && \
+    apt-get update && \
     apt-get install -y --no-install-recommends \
         python3.12 \
         python3.12-dev \
@@ -42,37 +26,32 @@ RUN apt-get update && \
         build-essential \
         ninja-build \
         cmake \
-        git && \
+        git \
+        pkg-config \
+        libopenblas-dev && \
     ln -sf /usr/bin/python3.12 /usr/bin/python && \
     ln -sf /usr/bin/python3.12 /usr/bin/python3 && \
     rm -f /usr/lib/python3.12/EXTERNALLY-MANAGED && \
     apt-get clean && \
     rm -rf /var/lib/apt/lists/*
 
-RUN pip install --no-cache-dir --upgrade pip setuptools wheel
+# --ignore-installed bypasses the missing RECORD file error on APT-managed pip/setuptools
+RUN pip install --no-cache-dir --root-user-action=ignore --upgrade pip setuptools wheel --ignore-installed
 
-# Build PyTorch wheel
-# - Pascal (6.0, 6.1): GTX 1060/1070/1080, P100
-# - Volta (7.0): V100 (note: CuDNN 9.15+ ops may fail on Volta)
-# - Turing (7.5): RTX 2060/2070/2080, T4
-# - Ampere (8.0, 8.6): A100, RTX 3060/3070/3080/3090
-# - Ada Lovelace (8.9): RTX 4060/4070/4080/4090
-# - Hopper (9.0): H100
-# - Blackwell (10.0): RTX 5070/5080/5090, B100/B200
+# Clone PyTorch and build custom wheel
 RUN echo "CACHE_BUST=${CACHE_BUST}" && \
     mkdir -p /wheels && \
     git clone --depth 1 --branch v${PYTORCH_VERSION} https://github.com/pytorch/pytorch /opt/pytorch && \
     cd /opt/pytorch && \
     git submodule sync && \
-    git submodule update --init --recursive --depth 1 && \
+    git submodule update --init --recursive && \
     pip install --root-user-action=ignore -r requirements.txt && \
-    # Build against NumPy 2.x headers: binaries built with the NumPy 2 C API run on
-    # both 1.x and 2.x at runtime; binaries built against 1.x (the NGC base ships
-    # numpy 1.26) fail to initialize NumPy interop under 2.x (kaggle images pin 2.0.2).
     pip install --root-user-action=ignore --force-reinstall "numpy==2.0.2" && \
     PYTORCH_BUILD_VERSION=${PYTORCH_VERSION} \
     PYTORCH_BUILD_NUMBER=1 \
     MAX_JOBS=${MAX_JOBS} \
+    USE_CUDA=1 \
+    USE_CUDNN=1 \
     BUILD_TEST=0 \
     USE_FBGEMM=0 \
     USE_KINETO=0 \
@@ -80,6 +59,5 @@ RUN echo "CACHE_BUST=${CACHE_BUST}" && \
     TORCH_CUDA_ARCH_LIST="${CUDA_ARCH_LIST}" \
     python setup.py bdist_wheel -d /wheels
 
-# Wheel output location
 WORKDIR /wheels
 CMD ["ls", "-la"]

@@ -320,13 +320,14 @@ update-readme-all: \
 
 # ─── Wheel builds ───────────────────────────────────────────────────────
 
-PYTORCH_VERSION     ?= 2.11.0
-CUDA_ARCH_LIST      ?= 6.0;6.1;7.0;7.5;8.0;8.6;8.9;9.0;10.0;12
-MAX_JOBS            ?= 16
-LOCAL_CPU_RESOURCES ?= $(MAX_JOBS)
-WHEEL_CACHE_BUST    ?= $(shell date +%s)
-TENSORFLOW_VERSION  ?= 2.20.0
-CUPY_VERSION        ?= 13.6.0
+TENSORFLOW_VERSION  := 2.20.0
+PYTORCH_VERSION     := 2.11.0
+CUPY_VERSION        := 13.6.0
+CUDA_VERSION        := 12.8.0
+CUDA_ARCH_LIST      := 6.0;6.1;7.0;7.5;8.0;8.6;8.9;9.0;10.0;12.0
+MAX_JOBS            := 8
+LOCAL_CPU_RESOURCES := $(MAX_JOBS)
+WHEEL_CACHE_BUST    := $(shell date +%s)
 
 # Shared PyTorch wheel builder used by deeplearning-nvidia, llms-nvidia, and
 # kaggle-nvidia. Build takes 3-4 hours. Upload resulting wheel to GitHub
@@ -359,16 +360,6 @@ extract-pytorch-wheel:
 
 # TensorFlow is built from source so its CUDA kernels include the complete
 # Pascal-through-Blackwell target list, rather than inheriting an NGC allowlist.
-# Add '# --build-arg CACHE_BUST=$(WHEEL_CACHE_BUST) \' to the build command
-# if you want to force a fresh rebuild of the TensorFlow source layer.
-#
-# Old argument list for TensorFlow build:
-# 		--build-arg TENSORFLOW_VERSION=$(TENSORFLOW_VERSION) \
-# 		--build-arg CUDA_ARCH_LIST="$(CUDA_ARCH_LIST)" \
-# 		--build-arg MAX_JOBS=$(MAX_JOBS) \
-# 		--build-arg LOCAL_CPU_RESOURCES=$(LOCAL_CPU_RESOURCES) \
-#
-# Temporarily removed for testing/debugging
 
 build-tensorflow-wheel:
 	@echo "Building TensorFlow wheel (Python 3.12, CUDA 12.8)..."
@@ -377,6 +368,10 @@ build-tensorflow-wheel:
 		--pull \
 		--network=host \
 		--shm-size=16g \
+		--build-arg CACHE_BUST=$(WHEEL_CACHE_BUST) \
+		--build-arg CUDA_VERSION=$(CUDA_VERSION) \
+# 		--build-arg CUDA_COMPUTE="$(CUDA_ARCH_LIST)" \
+		--build-arg MAX_JOBS=$(MAX_JOBS) \
 		-t tensorflow-builder-deeplearning-nvidia:$(TENSORFLOW_VERSION) \
 		-f ./deeplearning/nvidia/Dockerfile.build-tensorflow \
 		./deeplearning/nvidia
@@ -421,10 +416,9 @@ release-pytorch-wheel:
 		./wheels/torch-$(PYTORCH_VERSION)-cp312-cp312-linux_x86_64.whl
 
 release-tensorflow-wheel:
-	gh release create tensorflow-$(TENSORFLOW_VERSION)-cu128-cp312 \
+	gh release upload tensorflow-$(TENSORFLOW_VERSION)-cu128-cp312 \
 		--repo gperdrizet/docker-images \
-		--title "TensorFlow $(TENSORFLOW_VERSION) CUDA 12.8 Python 3.12" \
-		--notes "Custom build with sm_60-sm_100 support (Pascal through Blackwell)" \
+		--clobber \
 		./wheels/tensorflow-$(TENSORFLOW_VERSION).dev0+selfbuilt-cp312-cp312-linux_x86_64.whl
 
 release-cupy-wheel:

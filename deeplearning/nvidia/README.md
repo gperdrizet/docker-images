@@ -56,11 +56,8 @@ docker run --rm -it \
 ## 5. Custom TensorFlow wheen
 
 - Binutils 2.42 Compilation: Default Ubuntu assembler binaries (as) lack support for AVX-VNNI vector instructions produced by GCC 13 during optimizations. Upgrading binutils resolves Assembler messages: Error: unrecognized instruction errors.
-
 - Hermetic CUDA Isolation: Setting HERMETIC_CUDA_VERSION="12.8.0" forces Bazel to download sandboxed NVIDIA toolchains, while rm -rf /usr/local/cuda* prevents compiler path collisions with preinstalled base container SDKs.
-
 - Context-Aware AST/Token Parsing: The inline patch_llvm.py script resolves GCC 13 ISO C++ template lookup errors without invalidating class member templates by checking token prefixes (., ->, ::, template).
-
 - Multi-Stage Scratch Layer: Using FROM scratch as the final image stage separates compiled output wheels from multi-gigabyte build tools, producing a lightweight container optimized for host file extraction via docker cp.
 
 ## 6. Requirements

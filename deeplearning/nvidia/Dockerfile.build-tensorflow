@@ -1,10 +1,14 @@
 FROM tensorflow/build:latest-python3.12 AS build
 
-ARG TENSORFLOW_VERSION=2.20.0
-# Native SASS binary targets for Pascal (6.0) through Blackwell (10.0, 12.0)
-ARG CUDA_COMPUTE="6.0,6.1,7.0,7.5,8.0,8.6,8.9,9.0,10.0,12.0"
-ARG MAX_JOBS=16
+# Build configuration (passed from Makefile or build arguments)
+ARG TENSORFLOW_VERSION
+ARG CUDA_VERSION
+ARG CUDA_COMPUTE
+ARG MAX_JOBS
 ARG CACHE_BUST=1
+
+# Break cache for fresh builds
+RUN echo "CACHE_BUST=${CACHE_BUST}"
 
 # Purge pre-installed CUDA 12.3 from base container to prevent path collisions
 RUN rm -rf /usr/local/cuda*
@@ -44,8 +48,8 @@ ENV PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin \
     BAZEL_COMPILER=gcc \
     PYTHON_BIN_PATH=/usr/bin/python3.12 \
     TF_NEED_CUDA=1 \
-    HERMETIC_CUDA_VERSION="12.8.0" \
-    TF_CUDA_VERSION="12.8.0" \
+    HERMETIC_CUDA_VERSION="${CUDA_VERSION}" \
+    TF_CUDA_VERSION="${CUDA_VERSION}" \
     TF_CUDA_CLANG=0 \
     TF_NVCC_CLANG=0 \
     TF_CUDA_COMPUTE_CAPABILITIES="${CUDA_COMPUTE}" \
@@ -53,8 +57,7 @@ ENV PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin \
     TF_NEED_TENSORRT=0 \
     TF_SET_ANDROID_WORKSPACE=0
 
-RUN echo "CACHE_BUST=${CACHE_BUST}" && \
-    mkdir -p /wheels && \
+RUN \mkdir -p /wheels && \
     git clone --depth 1 --branch v${TENSORFLOW_VERSION} https://github.com/tensorflow/tensorflow /opt/tensorflow
 
 WORKDIR /opt/tensorflow
